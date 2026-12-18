@@ -90,18 +90,16 @@ ${
     "reason": "เหตุผลสั้นๆ ที่มั่นใจว่าเป็นเพลงนี้"
   },
   "alternatives": [
-    "alternatives": [
     { "title": "ชื่อเพลงสำรอง 1", "artist": "ศิลปิน 1" },
     { "title": "ชื่อเพลงสำรอง 2", "artist": "ศิลปิน 2" },
     { "title": "ชื่อเพลงสำรอง 3", "artist": "ศิลปิน 3" }
-  ]
   ]
 }`;
 
     const prompt = `${systemPrompt}\n\nโหมดการค้นหา: ${mode || "text"}\nสิ่งที่ผู้ใช้ป้อน: "${query}"`;
 
-    // รายชื่อโมเดลสำรอง หากตัวแรกเซิร์ฟเวอร์เต็ม (503) จะสลับไปตัวถัดไปอัตโนมัติ
-    const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
+    // ลบ gemini-2.5-flash-lite ออก และใช้โมเดลสำรองที่รองรับในปัจจุบันแทน
+    const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
     let response = null;
     let lastError = null;
 
@@ -118,8 +116,13 @@ ${
         if (response && response.text) break;
       } catch (err) {
         lastError = err;
-        // หากเป็น Error 503 (เซิร์ฟเวอร์หนาแน่น) ให้ลองโมเดลถัดไปทันที
-        if (String(err.message).includes("503") || String(err.message).includes("UNAVAILABLE")) {
+        // หากเป็น Error 503 (เซิร์ฟเวอร์หนาแน่น) หรือ 404 (ไม่พบโมเดล) ให้ลองโมเดลถัดไป
+        if (
+          String(err.message).includes("503") ||
+          String(err.message).includes("UNAVAILABLE") ||
+          String(err.message).includes("404") ||
+          String(err.message).includes("NOT_FOUND")
+        ) {
           continue;
         }
         throw err;
