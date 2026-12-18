@@ -50,7 +50,7 @@ export async function POST(req) {
 
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json(
-        { error: "ยังไม่ได้ตั้งค่า GEMINI_API_KEY ในไฟล์ .env.local" },
+        { error: "ยังไม่ได้ตั้งค่า GEMINI_API_KEY ในระบบ" },
         { status: 500 }
       );
     }
@@ -98,12 +98,13 @@ ${
 
     const prompt = `${systemPrompt}\n\nโหมดการค้นหา: ${mode || "text"}\nสิ่งที่ผู้ใช้ป้อน: "${query}"`;
 
-    // ลบ gemini-2.5-flash-lite ออก และใช้โมเดลสำรองที่รองรับในปัจจุบันแทน
-    const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+    // ใช้ gemini-3.5-flash-lite และลองส่งซ้ำสูงสุด 3 ครั้งหากเซิร์ฟเวอร์หนาแน่น (503)
+    const modelName = "gemini-3.5-flash-lite";
+    const maxRetries = 3;
     let response = null;
     let lastError = null;
 
-    for (const modelName of modelsToTry) {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         response = await ai.models.generateContent({
           model: modelName,
@@ -116,13 +117,13 @@ ${
         if (response && response.text) break;
       } catch (err) {
         lastError = err;
-        // หากเป็น Error 503 (เซิร์ฟเวอร์หนาแน่น) หรือ 404 (ไม่พบโมเดล) ให้ลองโมเดลถัดไป
+        const msg = String(err.message);
+        // หากเซิร์ฟเวอร์หนาแน่น (503) ให้รอแล้วลองใหม่อัตโนมัติ
         if (
-          String(err.message).includes("503") ||
-          String(err.message).includes("UNAVAILABLE") ||
-          String(err.message).includes("404") ||
-          String(err.message).includes("NOT_FOUND")
+          (msg.includes("503") || msg.includes("UNAVAILABLE")) &&
+          attempt < maxRetries
         ) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
           continue;
         }
         throw err;
